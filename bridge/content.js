@@ -19,7 +19,9 @@ if (window.top === window) {
   };
   add("← Back", "Quay lại", () => history.back());
   add("↻ Refresh", "Tải lại", () => location.reload());
-  add("⌂ Home", "Về trang chủ MiNa-Tube", () => browser.runtime.sendMessage("home"));
+  add("⌂ Home", "Về trang chủ YouTube (đóng cửa sổ để về màn Ai đang xem)", () =>
+    location.assign(location.pathname.startsWith("/tv") ? "/tv" : "/")
+  );
 
   let timer;
   const show = () => {

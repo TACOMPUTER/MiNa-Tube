@@ -1,10 +1,7 @@
 "use strict";
 
-// Nút Home: đóng cửa sổ (Firefox thoát sạch), launcher sẽ mở lại trang chủ.
 browser.runtime.onMessage.addListener(async (msg, sender) => {
   if (msg && msg.fit) return fit(sender.tab.id, msg.fit);
-  if (msg !== "home") return;
-  for (const w of await browser.windows.getAll()) browser.windows.remove(w.id);
 });
 
 // Giao diện TV được dựng cho màn 1920x1080: thu phóng trang để YouTube luôn thấy

@@ -21,7 +21,7 @@ import (
 var assets embed.FS
 
 var (
-	version   = "v2"
+	version   = "v3"
 	buildDate = "dev" // dd/mm/yyyy, gán lúc build
 )
 
