@@ -113,9 +113,20 @@ internal sealed class ViewerForm : Form
             core.Settings.AreDevToolsEnabled = false;
             // Chỉ có một cửa sổ. Trang chào mừng do add-on tự bật thì bỏ qua.
             static bool IsExtensionPage(string uri) => uri.StartsWith("chrome-extension:", StringComparison.OrdinalIgnoreCase)
-                || uri.StartsWith("extension:", StringComparison.OrdinalIgnoreCase);
+                || uri.StartsWith("extension:", StringComparison.OrdinalIgnoreCase)
+                || (Uri.TryCreate(uri, UriKind.Absolute, out var u) && u.Host.EndsWith("adblockplus.org", StringComparison.OrdinalIgnoreCase));
             core.NewWindowRequested += (_, e) => { e.Handled = true; if (!IsExtensionPage(e.Uri)) core.Navigate(e.Uri); };
-            core.NavigationStarting += (_, e) => { if (IsExtensionPage(e.Uri)) e.Cancel = true; };
+            core.NavigationStarting += (_, e) =>
+            {
+                if (!IsExtensionPage(e.Uri)) return;
+                e.Cancel = true;
+                // Trang của add-on có thể đã cắt ngang lúc YouTube đang tải: mở lại YouTube.
+                BeginInvoke(() =>
+                {
+                    if (!core.Source.Contains("youtube.com", StringComparison.OrdinalIgnoreCase))
+                        core.Navigate(session.Tv ? TvHome : WebHome);
+                });
+            };
             core.ContainsFullScreenElementChanged += (_, _) => SetFullscreen(core.ContainsFullScreenElement);
             if (session.Tv)
             {
