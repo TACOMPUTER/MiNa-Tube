@@ -150,8 +150,8 @@ internal static class BrowserExtensionManager
             Directory.CreateDirectory(staging);
             using (var archive = ZipFile.OpenRead(tempZip))
             {
-                const long maxExpandedBytes = 350L * 1024 * 1024;
-                if (archive.Entries.Count > 10000 || archive.Entries.Sum(entry => entry.Length) > maxExpandedBytes)
+                const long maxExpandedBytes = 700L * 1024 * 1024;
+                if (archive.Entries.Count > 30000 || archive.Entries.Sum(entry => entry.Length) > maxExpandedBytes)
                     throw new InvalidDataException("Gói addon có cấu trúc hoặc dung lượng giải nén bất thường; đã hủy cài đặt.");
                 archive.ExtractToDirectory(staging, overwriteFiles: true);
             }
@@ -394,7 +394,7 @@ internal static class BrowserExtensionManager
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/zip"));
         using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         response.EnsureSuccessStatusCode();
-        if (response.Content.Headers.ContentLength is long length && length > 80L * 1024 * 1024)
+        if (response.Content.Headers.ContentLength is long length && length > 250L * 1024 * 1024)
             throw new InvalidDataException("Gói tiện ích lớn bất thường; đã hủy tải xuống.");
         await using var source = await response.Content.ReadAsStreamAsync();
         await using var target = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
@@ -405,8 +405,8 @@ internal static class BrowserExtensionManager
             int read = await source.ReadAsync(buffer.AsMemory(0, buffer.Length));
             if (read == 0) break;
             total += read;
-            if (total > 80L * 1024 * 1024)
-                throw new InvalidDataException("Gói tiện ích vượt quá giới hạn tải 80 MB; đã hủy tải xuống.");
+            if (total > 250L * 1024 * 1024)
+                throw new InvalidDataException("Gói tiện ích vượt quá giới hạn tải 250 MB; đã hủy tải xuống.");
             await target.WriteAsync(buffer.AsMemory(0, read));
         }
     }
