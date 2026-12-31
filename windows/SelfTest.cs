@@ -44,6 +44,22 @@ internal static class SelfTest
                 report.Add($"{choice}: đã xoá phiên = {cleared}");
                 ok &= cleared;
             }
+
+            // Thử bật Adblock Plus thay cho uBlock.
+            registry = BrowserExtensionManager.LoadRegistry();
+            registry.ActiveBlocker = ExtensionKeys.AdblockPlus;
+            BrowserExtensionManager.SaveRegistry(registry);
+            var abp = Session.For(store, "guest");
+            uint abpPid;
+            using (var viewer = new ViewerForm(store, abp) { ShotPath = Path.Combine(output, "abp.png") })
+            {
+                Application.Run(viewer);
+                abpPid = viewer.BrowserProcessId;
+                report.Add($"abp: add-on = {viewer.Blocker} {viewer.Failure}");
+                ok &= viewer.Blocker is not null;
+            }
+            Program.WaitForExit(abpPid);
+            AppPaths.TryDelete(abp.DataFolder);
         }
         catch (Exception e) { report.Add(e.ToString()); ok = false; }
         File.WriteAllLines(Path.Combine(output, "report.txt"), report);
