@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>MiNa-Tube</title>
+<link rel="icon" href="icon.png">
+<style>
+:root{--bg:#faf9f5;--card:#fff;--ink:#1f1e1d;--mute:#73726c;--line:#e8e6dc;--accent:#d97757}
+@media (prefers-color-scheme:dark){:root{--bg:#262624;--card:#30302e;--ink:#faf9f5;--mute:#a6a39a;--line:#44433f}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:18px 24px}
+header img{width:36px;height:36px}
+header b{font:600 20px Georgia,serif}
+header .sp{flex:1}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+.btn:hover{border-color:var(--accent)}
+/* toàn khối nằm giữa, hơi chếch xuống */
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:9vh 24px 24px}
+h1{font:400 40px Georgia,"Times New Roman",serif;margin:0 0 8px}
+.row{display:flex;flex-wrap:wrap;justify-content:center;gap:22px;max-width:920px}
+.item{position:relative;width:160px}
+.tile{width:100%;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 10px 14px;display:flex;flex-direction:column;align-items:center;gap:12px;transition:transform .15s,border-color .15s}
+.tile:hover,.tile:focus-visible{transform:translateY(-4px);border-color:var(--accent);outline:none}
+.av{width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font:500 30px Georgia,serif;background:var(--accent);color:#fff}
+.av.soft{background:transparent;color:var(--accent);border:2px dashed var(--accent)}
+.name{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.tile small{color:var(--mute);font-size:12px}
+.tools{position:absolute;top:6px;right:6px;display:none;gap:2px}
+.item:hover .tools,.item:focus-within .tools{display:flex}
+.tools button{border:0;background:var(--bg);border-radius:8px;width:28px;height:28px}
+dialog{border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);width:min(520px,92vw);padding:22px}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog h2{font:500 22px Georgia,serif;margin:0 0 12px}
+.addon{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.addon small{display:block;color:var(--mute)}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+.foot{display:flex;justify-content:space-between;gap:10px;margin-top:16px;flex-wrap:wrap}
+.mute{color:var(--mute);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <img src="icon.png" alt=""><b>MiNa-Tube</b><span class="sp"></span>
+  <button class="btn" id="btnAddons">Add-on</button>
+  <button class="btn" id="btnAbout">Giới thiệu</button>
+</header>
+<main>
+  <h1>Ai đang xem?</h1>
+  <div class="row" id="temp"></div>
+  <div class="row" id="perm"></div>
+</main>
+
+<dialog id="addons">
+  <h2>Add-on chặn quảng cáo</h2>
+  <div id="list"></div>
+  <p class="mute">Nên bật một trình chặn mỗi lúc. Thay đổi áp dụng từ lần xem kế tiếp.</p>
+  <label><input type="checkbox" id="auto"> Tự động cập nhật khi mở app</label>
+  <p class="mute" id="status"></p>
+  <div class="foot"><button class="btn" id="btnUpdate">Cập nhật ngay</button><button class="btn" data-close>Đóng</button></div>
+</dialog>
+
+<dialog id="about">
+  <h2>MiNa-Tube</h2>
+  <p>Xem YouTube gọn nhẹ trên Windows và Linux Mint.<br>Tác giả: TACOMPUTER (Bố Mi Na) — github.com/TACOMPUTER</p>
+  <p class="mute">Dùng Mozilla Firefox ESR và các add-on của tác giả tương ứng.</p>
+  <p class="mute" id="mod"></p>
+  <div class="foot"><span></span><button class="btn" data-close>Đóng</button></div>
+</dialog>
+
+<script>
+const token = location.hash.slice(1);
+const $ = (id) => document.getElementById(id);
+
+async function api(path, body) {
+  const res = await fetch("/api/" + path, {
+    method: body ? "POST" : "GET",
+    headers: { "X-Token": token },
+    body: body && JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function open(id) {
+  await api("open", { id });
+  window.close(); // launcher thấy trang chủ đóng thì mở YouTube
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function tile(icon, name, sub, id, soft) {
+  const item = el("div", "item");
+  const b = el("button", "tile");
+  b.append(el("span", soft ? "av soft" : "av", icon), el("span", "name", name), el("small", "", sub));
+  b.title = name;
+  b.onclick = () => open(id);
+  item.append(b);
+  return item;
+}
+
+async function render() {
+  const s = await api("state");
+  $("temp").replaceChildren(
+    tile("G", "Guest", "Không lưu gì", "guest", true),
+    tile("▦", "QR 1 lần", "Thoát là xoá sạch", "once", true)
+  );
+  const accounts = s.accounts.map((a) => {
+    const item = tile([...a.name][0].toUpperCase(), a.name, a.id, a.id);
+    const tools = el("div", "tools");
+    const ren = el("button", "", "✎");
+    ren.title = "Đổi tên";
+    ren.onclick = async () => {
+      const name = prompt("Tên hiển thị:", a.name);
+      if (name && name.trim()) { await api("rename", { id: a.id, name }); render(); }
+    };
+    const del = el("button", "", "✕");
+    del.title = "Xoá tài khoản";
+    del.onclick = async () => {
+      if (confirm(`Xoá "${a.name}" và toàn bộ dữ liệu của tài khoản này trên máy?`)) {
+        await api("delete", { id: a.id });
+        render();
+      }
+    };
+    tools.append(ren, del);
+    item.append(tools);
+    return item;
+  });
+  const first = s.accounts.length === 0;
+  $("perm").replaceChildren(
+    ...accounts,
+    tile("+", first ? "Đăng nhập QR" : "Thêm tài khoản", "Lưu vĩnh viễn", "add", true)
+  );
+
+  $("auto").checked = s.settings.autoUpdate;
+  $("list").replaceChildren(...s.addons.map((a) => {
+    const row = el("label", "addon");
+    const info = el("span", "", a.name);
+    info.append(el("small", "", a.version ? "Phiên bản " + a.version : "Chưa tải được"));
+    const c = el("input");
+    c.type = "checkbox";
+    c.checked = a.enabled;
+    c.onchange = () => api("addon", { id: a.id, enabled: String(c.checked) });
+    row.append(info, c);
+    return row;
+  }));
+  $("mod").textContent = `Mod by TACOMPUTER-ClaudeAI: ${s.buildDate} - ${s.version}`;
+}
+
+$("btnAddons").onclick = () => { render(); $("addons").showModal(); };
+$("btnAbout").onclick = () => $("about").showModal();
+document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
+$("auto").onchange = () => api("autoupdate", { enabled: String($("auto").checked) });
+$("btnUpdate").onclick = async () => {
+  $("btnUpdate").disabled = true;
+  $("status").textContent = "Đang kiểm tra...";
+  try {
+    await api("update", {});
+    $("status").textContent = "Đã cập nhật xong.";
+  } catch (e) {
+    $("status").textContent = "Lỗi: " + e.message;
+  }
+  $("btnUpdate").disabled = false;
+  render();
+};
+render();
+</script>
+</body>
+</html>

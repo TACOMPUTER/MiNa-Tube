@@ -1,0 +1,35 @@
+name: Build pre-release
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: sudo apt-get update && sudo apt-get install -y p7zip-full jq zip
+      - run: go vet ./...
+      - run: ./scripts/package.sh
+      - name: Test với Firefox ESR thật
+        run: MINATUBE_FIREFOX="$PWD/build/linux/MiNa-Tube/firefox/firefox" go test -v ./...
+      - name: Đăng pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(cat VERSION)
+          if state=$(gh release view "$VER" --json isPrerelease -q .isPrerelease 2>/dev/null); then
+            # Đã chuyển thành Release chính thức thì không ghi đè
+            [ "$state" = "true" ] || { echo "$VER đã là Release, hãy tăng VERSION"; exit 1; }
+            gh release upload "$VER" dist/* --clobber
+          else
+            gh release create "$VER" dist/* --prerelease --target "$GITHUB_SHA" --title "MiNa-Tube $VER" \
+              --notes "Bản thử. Windows: giải nén, chạy MiNa-Tube.exe. Mint: giải nén, chạy ./minatube"
+          fi
