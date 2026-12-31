@@ -57,7 +57,7 @@ internal static class BrowserExtensionManager
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
     private static readonly HttpClient Http = CreateHttpClient();
-    private const string GitLabReleasesApi = "https://gitlab.com/api/v4/projects/59518842/releases?per_page=20";
+    private const string GitLabReleasesApi = "https://gitlab.com/api/v4/projects/59518842/releases?per_page=100";
     private const string UBlockReleasesApi = "https://api.github.com/repos/uBlockOrigin/uBOL-home/releases/latest";
 
     private static HttpClient CreateHttpClient()
@@ -351,8 +351,10 @@ internal static class BrowserExtensionManager
                 foreach (var asset in release.GetProperty("assets").GetProperty("links").EnumerateArray())
                 {
                     string name = GetString(asset, "name");
-                    if (seen.Count < 12) seen.Add($"{tag}: {name}");
-                    if (name.Contains("chrome", StringComparison.OrdinalIgnoreCase) &&
+                    if (seen.Count < 40) seen.Add($"{tag}: {name}");
+                    // Kho này phát hành cả AdBlock lẫn Adblock Plus: chỉ lấy Adblock Plus.
+                    bool isPlus = (tag + " " + name).Replace(" ", "").Replace("-", "").Contains("adblockplus", StringComparison.OrdinalIgnoreCase);
+                    if (isPlus && name.Contains("chrome", StringComparison.OrdinalIgnoreCase) &&
                         name.Contains("mv3", StringComparison.OrdinalIgnoreCase) &&
                         name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) &&
                         !name.Contains("source", StringComparison.OrdinalIgnoreCase))
