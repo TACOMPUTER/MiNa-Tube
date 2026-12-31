@@ -57,7 +57,7 @@ internal static class BrowserExtensionManager
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true, PropertyNameCaseInsensitive = true };
     private static readonly HttpClient Http = CreateHttpClient();
-    private const string GitLabReleasesApi = "https://gitlab.com/api/v4/projects/59518842/releases?per_page=1";
+    private const string GitLabReleasesApi = "https://gitlab.com/api/v4/projects/59518842/releases?per_page=20";
     private const string UBlockReleasesApi = "https://api.github.com/repos/uBlockOrigin/uBOL-home/releases/latest";
 
     private static HttpClient CreateHttpClient()
@@ -341,25 +341,29 @@ internal static class BrowserExtensionManager
 
         if (key == ExtensionKeys.AdblockPlus)
         {
-            var release = json.RootElement.EnumerateArray().FirstOrDefault();
-            if (release.ValueKind == JsonValueKind.Undefined)
-                throw new InvalidDataException("GitLab không trả về bản phát hành Adblock Plus.");
-            string tag = GetString(release, "tag_name");
-            string version = tag.StartsWith("adblockplus-", StringComparison.OrdinalIgnoreCase)
-                ? tag["adblockplus-".Length..] : tag;
-            var links = release.GetProperty("assets").GetProperty("links");
-            foreach (var asset in links.EnumerateArray())
+            // Không phải bản phát hành nào cũng kèm gói Chrome MV3: tìm bản mới nhất có gói đó.
+            var seen = new List<string>();
+            foreach (var release in json.RootElement.EnumerateArray())
             {
-                string name = GetString(asset, "name");
-                if (name.StartsWith("adblockplus-chrome-", StringComparison.OrdinalIgnoreCase) &&
-                    name.EndsWith("-mv3.zip", StringComparison.OrdinalIgnoreCase))
+                string tag = GetString(release, "tag_name");
+                string version = tag.StartsWith("adblockplus-", StringComparison.OrdinalIgnoreCase)
+                    ? tag["adblockplus-".Length..] : tag;
+                foreach (var asset in release.GetProperty("assets").GetProperty("links").EnumerateArray())
                 {
-                    string url = TryGetString(asset, "direct_asset_url") ?? TryGetString(asset, "url") ?? "";
-                    if (Uri.TryCreate(url, UriKind.Absolute, out var parsed) && parsed.Scheme == Uri.UriSchemeHttps)
-                        return new ExtensionReleaseInfo { Version = version, DownloadUrl = parsed.ToString() };
+                    string name = GetString(asset, "name");
+                    if (seen.Count < 12) seen.Add($"{tag}: {name}");
+                    if (name.Contains("chrome", StringComparison.OrdinalIgnoreCase) &&
+                        name.Contains("mv3", StringComparison.OrdinalIgnoreCase) &&
+                        name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) &&
+                        !name.Contains("source", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string url = TryGetString(asset, "direct_asset_url") ?? TryGetString(asset, "url") ?? "";
+                        if (Uri.TryCreate(url, UriKind.Absolute, out var parsed) && parsed.Scheme == Uri.UriSchemeHttps)
+                            return new ExtensionReleaseInfo { Version = version, DownloadUrl = parsed.ToString() };
+                    }
                 }
             }
-            throw new InvalidDataException("Không tìm thấy gói Adblock Plus MV3 trong bản phát hành chính thức.");
+            throw new InvalidDataException("Không tìm thấy gói Adblock Plus MV3. Các file đang có: " + string.Join(" | ", seen));
         }
         else
         {

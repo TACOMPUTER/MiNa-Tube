@@ -44,6 +44,18 @@ jobs:
           Get-Content shots/report.txt -Encoding utf8
           Get-Content "$env:MINATUBE_DATA\launcher.log" -ErrorAction SilentlyContinue
           exit $p.ExitCode
+      - name: In ảnh thu nhỏ ra log
+        if: always() && github.ref != 'refs/heads/main'
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in Get-ChildItem shots/*.png) {
+            $img = [Drawing.Image]::FromFile($f.FullName)
+            $small = [Drawing.Bitmap]::new($img, 640, [int](640 * $img.Height / $img.Width))
+            $ms = [IO.MemoryStream]::new()
+            $small.Save($ms, [Drawing.Imaging.ImageFormat]::Jpeg)
+            Write-Host "SHOT $($f.BaseName) $([Convert]::ToBase64String($ms.ToArray()))"
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots/ }
