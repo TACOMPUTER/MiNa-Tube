@@ -426,13 +426,16 @@ internal static class BrowserExtensionManager
         public string? OptionsPage { get; init; }
     }
 
+    private static readonly JsonDocumentOptions Lenient = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
+
     private static ManifestInfo FindAndValidateManifest(string extractionRoot, string key)
     {
+        var seen = new List<string>();
         foreach (string manifestPath in Directory.EnumerateFiles(extractionRoot, "manifest.json", SearchOption.AllDirectories))
         {
             try
             {
-                using var json = JsonDocument.Parse(File.ReadAllText(manifestPath));
+                using var json = JsonDocument.Parse(File.ReadAllText(manifestPath), Lenient);
                 var root = json.RootElement;
                 string name = ResolveManifestName(root, Path.GetDirectoryName(manifestPath)!);
                 string version = GetString(root, "version");
@@ -442,6 +445,8 @@ internal static class BrowserExtensionManager
                     : name.Contains("ublock", StringComparison.OrdinalIgnoreCase) ||
                       name.Contains("uBO Lite", StringComparison.OrdinalIgnoreCase) ||
                       name.Contains("uBOLite", StringComparison.OrdinalIgnoreCase);
+
+                seen.Add($"{Path.GetRelativePath(extractionRoot, manifestPath)}: {name} mv{manifestVersion} {version}");
 
                 if (!nameMatches || string.IsNullOrWhiteSpace(version) || manifestVersion < 3)
                     continue;
@@ -463,10 +468,10 @@ internal static class BrowserExtensionManager
                     OptionsPage = optionsPage
                 };
             }
-            catch { }
+            catch (Exception e) { seen.Add($"{manifestPath}: {e.Message}"); }
         }
 
-        throw new InvalidDataException($"Gói tải về không có manifest MV3 hợp lệ cho {DisplayName(key)}.");
+        throw new InvalidDataException($"Gói tải về không có manifest MV3 hợp lệ cho {DisplayName(key)}. Thấy: {string.Join(" | ", seen.Take(6))}");
     }
 
     private static string ResolveManifestName(JsonElement manifest, string extensionFolder)
@@ -482,9 +487,11 @@ internal static class BrowserExtensionManager
 
         try
         {
-            using var messages = JsonDocument.Parse(File.ReadAllText(messagesPath));
-            if (messages.RootElement.TryGetProperty(key, out var entry))
-                return TryGetString(entry, "message") ?? name;
+            using var messages = JsonDocument.Parse(File.ReadAllText(messagesPath), Lenient);
+            // Tên khoá trong _locales không phân biệt hoa thường.
+            foreach (var entry in messages.RootElement.EnumerateObject())
+                if (entry.Name.Equals(key, StringComparison.OrdinalIgnoreCase))
+                    return TryGetString(entry.Value, "message") ?? name;
         }
         catch { }
         return name;
