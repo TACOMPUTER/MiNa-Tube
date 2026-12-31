@@ -1,10 +1,20 @@
 "use strict";
 
 // Nút Home: đóng cửa sổ (Firefox thoát sạch), launcher sẽ mở lại trang chủ.
-browser.runtime.onMessage.addListener(async (msg) => {
+browser.runtime.onMessage.addListener(async (msg, sender) => {
+  if (msg && msg.fit) return fit(sender.tab.id, msg.fit);
   if (msg !== "home") return;
   for (const w of await browser.windows.getAll()) browser.windows.remove(w.id);
 });
+
+// Giao diện TV được dựng cho màn 1920x1080: thu phóng trang để YouTube luôn thấy
+// khung cỡ đó, dù cửa sổ to hay nhỏ.
+async function fit(tabId, { width, height }) {
+  const zoom = await browser.tabs.getZoom(tabId);
+  const want = Math.min(5, Math.max(0.3, Math.min((width * zoom) / 1920, (height * zoom) / 1080)));
+  if (Math.abs(want - zoom) > 0.005) await browser.tabs.setZoom(tabId, want);
+  return want;
+}
 
 // Đóng tab phụ (ví dụ trang chào mừng của add-on) vì thanh tab đã bị ẩn.
 let mainTab = null;

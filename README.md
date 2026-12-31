@@ -9,6 +9,8 @@ Tác giả: TACOMPUTER (Bố Mi Na).
 - **QR 1 lần**: YouTube giao diện TV, quét QR bằng điện thoại, đóng là xoá.
 - **Đăng nhập QR / Thêm tài khoản**: lưu vĩnh viễn, mỗi tài khoản một thư mục.
 - Trong trang xem: rê chuột để hiện Back / Refresh / Home.
+- Giao diện TV: lăn chuột để lên/xuống, Shift + lăn để sang ngang; tự co theo cửa sổ.
+- Cửa sổ mở dạng thường và nhớ kích thước lần trước (F11 để toàn màn hình).
 - Add-on: uBlock Origin (bật sẵn), Adblock Plus, AdGuard.
 
 ## Dữ liệu

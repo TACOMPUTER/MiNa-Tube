@@ -21,7 +21,7 @@ import (
 var assets embed.FS
 
 var (
-	version   = "v1"
+	version   = "v2"
 	buildDate = "dev" // dd/mm/yyyy, gán lúc build
 )
 
@@ -113,11 +113,16 @@ func (a *app) run(dir string) {
 		if err := prepareProfile(homeDir, profileHome, nil); err != nil {
 			log.Fatal(err)
 		}
+		saved := filepath.Join(dir, "window-home.json")
+		if err := restoreWindow(saved, homeDir); err != nil {
+			log.Print(err)
+		}
 		home, err := startFirefox(homeDir, "http://"+listenAddr+"/#"+a.token)
 		if err != nil {
 			log.Fatal(err)
 		}
 		home.Wait()
+		rememberWindow(homeDir, saved)
 		select {
 		case id := <-a.pending:
 			a.view(dir, id)
@@ -139,12 +144,17 @@ func (a *app) view(dir, id string) {
 		defer removeAll(profile)
 	}
 	defer func() { a.viewing = "" }()
+	saved := filepath.Join(dir, "window-view.json")
+	if err := restoreWindow(saved, profile); err != nil {
+		log.Print(err)
+	}
 	cmd, err := startFirefox(profile, url)
 	if err != nil {
 		log.Print(err)
 		return
 	}
 	cmd.Wait()
+	rememberWindow(profile, saved)
 }
 
 func (a *app) prepareView(dir, id string) (profile, url string, temp bool, err error) {

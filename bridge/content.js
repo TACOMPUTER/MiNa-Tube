@@ -35,4 +35,45 @@ if (window.top === window) {
   };
   window.addEventListener("mousemove", show, true);
   show();
+
+  if (location.pathname.startsWith("/tv")) {
+    // Tự co theo cửa sổ. Thanh nút được phóng ngược lại để giữ nguyên cỡ.
+    let pending;
+    const fit = async () => {
+      if (!window.innerWidth || !window.innerHeight) return;
+      const zoom = await browser.runtime.sendMessage({ fit: { width: window.innerWidth, height: window.innerHeight } });
+      if (zoom) bar.style.zoom = String(1 / zoom);
+    };
+    window.addEventListener("resize", () => {
+      clearTimeout(pending);
+      pending = setTimeout(fit, 150);
+    });
+    fit();
+
+    // Giao diện TV không nhận con lăn: đổi thành phím mũi tên. Shift + lăn = sang ngang.
+    let last = 0;
+    window.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const dx = e.shiftKey ? e.deltaX || e.deltaY : e.deltaX;
+        const dy = e.shiftKey ? 0 : e.deltaY;
+        const horizontal = Math.abs(dx) > Math.abs(dy);
+        const delta = horizontal ? dx : dy;
+        if (!delta || Date.now() - last < 120) return;
+        last = Date.now();
+        const [key, keyCode] = horizontal
+          ? delta > 0 ? ["ArrowRight", 39] : ["ArrowLeft", 37]
+          : delta > 0 ? ["ArrowDown", 40] : ["ArrowUp", 38];
+        const target = document.activeElement || document.body || document.documentElement;
+        for (const type of ["keydown", "keyup"]) {
+          target.dispatchEvent(
+            new KeyboardEvent(type, { key, code: key, keyCode, which: keyCode, bubbles: true, cancelable: true, composed: true })
+          );
+        }
+      },
+      { capture: true, passive: false }
+    );
+  }
 }

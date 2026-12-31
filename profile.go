@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"encoding/json"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,7 +66,6 @@ func prepareProfile(dir string, kind profileKind, addons *addonManager) error {
 	files := map[string]string{
 		"user.js":               js.String(),
 		"chrome/userChrome.css": userChrome,
-		"xulstore.json":         `{"chrome://browser/content/browser.xhtml":{"main-window":{"sizemode":"maximized"}}}`,
 	}
 	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
@@ -120,4 +120,24 @@ func writeBridge(dst string) error {
 		return err
 	}
 	return z.Close()
+}
+
+const windowFile = "xulstore.json"
+
+const defaultWindow = `{"chrome://browser/content/browser.xhtml":{"main-window":{"sizemode":"normal","width":"1100","height":"660","screenX":"80","screenY":"50"}}}`
+
+// restoreWindow đặt kích thước cửa sổ đã nhớ (hoặc mặc định) vào hồ sơ.
+func restoreWindow(saved, profile string) error {
+	b, err := os.ReadFile(saved)
+	if err != nil {
+		b = []byte(defaultWindow)
+	}
+	return os.WriteFile(filepath.Join(profile, windowFile), b, 0o600)
+}
+
+// rememberWindow giữ lại kích thước cửa sổ; file này chỉ chứa trạng thái giao diện Firefox.
+func rememberWindow(profile, saved string) {
+	if err := copyFile(filepath.Join(profile, windowFile), saved); err != nil {
+		log.Print("không lưu được kích thước cửa sổ: ", err)
+	}
 }
