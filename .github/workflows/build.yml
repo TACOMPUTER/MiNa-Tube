@@ -1,25 +1,62 @@
 name: Build pre-release
 on:
   push:
-    branches: [main]
+    branches: [main, webview2]
     paths-ignore: ["**.md"]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
-  build:
+  linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: false
-      - run: sudo apt-get update && sudo apt-get install -y p7zip-full jq zip
+        with: { go-version-file: go.mod, cache: false }
       - run: go vet ./...
       - run: ./scripts/package.sh
       - name: Test với Firefox ESR thật
         run: MINATUBE_FIREFOX="$PWD/build/linux/MiNa-Tube/firefox/firefox" go test -v ./...
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: dist/ }
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Build
+        shell: pwsh
+        run: |
+          $ver = (Get-Content VERSION).Trim()
+          $date = [DateTime]::UtcNow.AddHours(7).ToString("dd/MM/yyyy", [Globalization.CultureInfo]::InvariantCulture)
+          dotnet publish windows/MiNaTube.csproj -c Release -o out/MiNa-Tube -p:DebugType=None "-p:Version=$($ver.TrimStart('v')).0.0" "-p:BuildDate=$date"
+          if ($LASTEXITCODE) { exit 1 }
+          Remove-Item out/MiNa-Tube/*.xml -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory dist | Out-Null
+          Compress-Archive -Path out/MiNa-Tube -DestinationPath "dist/MiNa-Tube-$ver-windows-x64.zip"
+      - name: Chạy thử thật (trang chủ, Guest, QR 1 lần)
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $env:MINATUBE_DATA = "$env:RUNNER_TEMP\data"
+          $p = Start-Process out/MiNa-Tube/MiNa-Tube.exe -ArgumentList "--selftest", "$pwd\shots" -PassThru -Wait
+          Get-Content shots/report.txt -Encoding utf8
+          Get-Content "$env:MINATUBE_DATA\launcher.log" -ErrorAction SilentlyContinue
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots/ }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/ }
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "{linux,windows}", merge-multiple: true, path: dist }
       - name: Đăng pre-release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -31,5 +68,5 @@ jobs:
             gh release upload "$VER" dist/* --clobber
           else
             gh release create "$VER" dist/* --prerelease --target "$GITHUB_SHA" --title "MiNa-Tube $VER" \
-              --notes "Bản thử. Windows: giải nén, chạy MiNa-Tube.exe. Mint: giải nén, chạy ./minatube"
+              --notes "Bản thử. Windows (WebView2): giải nén, chạy MiNa-Tube.exe. Mint (Firefox): giải nén, chạy ./minatube"
           fi

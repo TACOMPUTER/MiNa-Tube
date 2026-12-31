@@ -1,3 +1,7 @@
 build/
 dist/
 *.syso
+out/
+shots/
+windows/bin/
+windows/obj/

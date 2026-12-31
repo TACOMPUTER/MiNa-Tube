@@ -61,10 +61,19 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
   <div class="foot"><button class="btn" id="btnUpdate">Cập nhật ngay</button><button class="btn" data-close>Đóng</button></div>
 </dialog>
 
+<dialog id="add">
+  <h2>Đăng nhập bằng cách nào?</h2>
+  <div class="foot">
+    <button class="btn" data-open="add">Tài khoản Google (giao diện máy tính)</button>
+    <button class="btn" data-open="addtv">Quét QR (giao diện TV)</button>
+    <button class="btn" data-close>Huỷ</button>
+  </div>
+</dialog>
+
 <dialog id="about">
   <h2>MiNa-Tube</h2>
   <p>Xem YouTube gọn nhẹ trên Windows và Linux Mint.<br>Tác giả: TACOMPUTER (Bố Mi Na) — github.com/TACOMPUTER</p>
-  <p class="mute">Dùng Mozilla Firefox ESR và các add-on của tác giả tương ứng.</p>
+  <p class="mute" id="engine">Dùng Mozilla Firefox ESR và các add-on của tác giả tương ứng.</p>
   <p class="mute" id="mod"></p>
   <div class="foot"><span></span><button class="btn" data-close>Đóng</button></div>
 </dialog>
@@ -73,7 +82,22 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 const token = location.hash.slice(1);
 const $ = (id) => document.getElementById(id);
 
+// Windows: nói chuyện với app qua WebView2. Mint: gọi launcher qua HTTP.
+const host = window.chrome && window.chrome.webview;
+const waiting = new Map();
+let seq = 0;
+if (host) host.addEventListener("message", ({ data }) => {
+  const done = waiting.get(data.seq);
+  if (!done) return;
+  waiting.delete(data.seq);
+  data.error ? done.reject(new Error(data.error)) : done.resolve(data.result);
+});
+
 async function api(path, body) {
+  if (host) return new Promise((resolve, reject) => {
+    waiting.set(++seq, { resolve, reject });
+    host.postMessage({ seq, path, body: body || null });
+  });
   const res = await fetch("/api/" + path, {
     method: body ? "POST" : "GET",
     headers: { "X-Token": token },
@@ -85,7 +109,7 @@ async function api(path, body) {
 
 async function open(id) {
   await api("open", { id });
-  window.close(); // launcher thấy trang chủ đóng thì mở YouTube
+  if (!host) window.close(); // launcher thấy trang chủ đóng thì mở YouTube
 }
 
 function el(tag, cls, text) {
@@ -95,12 +119,12 @@ function el(tag, cls, text) {
   return e;
 }
 
-function tile(icon, name, sub, id, soft) {
+function tile(icon, name, sub, id, soft, action) {
   const item = el("div", "item");
   const b = el("button", "tile");
   b.append(el("span", soft ? "av soft" : "av", icon), el("span", "name", name), el("small", "", sub));
   b.title = name;
-  b.onclick = () => open(id);
+  b.onclick = action || (() => open(id));
   item.append(b);
   return item;
 }
@@ -135,7 +159,9 @@ async function render() {
   const first = s.accounts.length === 0;
   $("perm").replaceChildren(
     ...accounts,
-    tile("+", first ? "Đăng nhập QR" : "Thêm tài khoản", "Lưu vĩnh viễn", "add", true)
+    host
+      ? tile("+", first ? "Đăng nhập" : "Thêm tài khoản", "Lưu vĩnh viễn", "add", true, () => $("add").showModal())
+      : tile("+", first ? "Đăng nhập QR" : "Thêm tài khoản", "Lưu vĩnh viễn", "add", true)
   );
 
   $("auto").checked = s.settings.autoUpdate;
@@ -146,14 +172,16 @@ async function render() {
     const c = el("input");
     c.type = "checkbox";
     c.checked = a.enabled;
-    c.onchange = () => api("addon", { id: a.id, enabled: String(c.checked) });
+    c.onchange = async () => { await api("addon", { id: a.id, enabled: String(c.checked) }); render(); };
     row.append(info, c);
     return row;
   }));
+  if (s.engine) $("engine").textContent = s.engine;
   $("mod").textContent = `Mod by TACOMPUTER-ClaudeAI: ${s.buildDate} - ${s.version}`;
 }
 
 $("btnAddons").onclick = () => { render(); $("addons").showModal(); };
+document.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => open(b.dataset.open)));
 $("btnAbout").onclick = () => $("about").showModal();
 document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
 $("auto").onchange = () => api("autoupdate", { enabled: String($("auto").checked) });
