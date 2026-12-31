@@ -111,7 +111,11 @@ internal sealed class ViewerForm : Form
             BrowserProcessId = core.BrowserProcessId;
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreDevToolsEnabled = false;
-            core.NewWindowRequested += (_, e) => { e.Handled = true; core.Navigate(e.Uri); };
+            // Chỉ có một cửa sổ. Trang chào mừng do add-on tự bật thì bỏ qua.
+            static bool IsExtensionPage(string uri) => uri.StartsWith("chrome-extension:", StringComparison.OrdinalIgnoreCase)
+                || uri.StartsWith("extension:", StringComparison.OrdinalIgnoreCase);
+            core.NewWindowRequested += (_, e) => { e.Handled = true; if (!IsExtensionPage(e.Uri)) core.Navigate(e.Uri); };
+            core.NavigationStarting += (_, e) => { if (IsExtensionPage(e.Uri)) e.Cancel = true; };
             core.ContainsFullScreenElementChanged += (_, _) => SetFullscreen(core.ContainsFullScreenElement);
             if (session.Tv)
             {
