@@ -100,20 +100,22 @@ internal static class SelfTest
             store.State.Theme = theme;
             web.CoreWebView2.Profile.PreferredColorScheme = Theme.Scheme(theme);
             await form.ApplyThemeToPageAsync();
-            await Task.Delay(1500);
+            await Task.Delay(8000); // đủ thời gian nếu phải tải lại
             report.Add($"đổi giao diện {theme}: nền YouTube = {await web.CoreWebView2.ExecuteScriptAsync(background)}");
-            report.Add($"đổi giao diện {theme}: html = {await web.CoreWebView2.ExecuteScriptAsync("document.documentElement.cloneNode(false).outerHTML.slice(0,400) + ' | cookie ' + ((document.cookie.match(/PREF=([^;]*)/)||[])[1]) + ' | masthead dark ' + document.querySelector('ytd-masthead')?.hasAttribute('dark') + ' | scheme dark ' + matchMedia('(prefers-color-scheme: dark)').matches")}");
             if (theme == "dark")
                 await using (var file = File.Create(shot.Replace(".png", "-toi.png")))
                     await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, file);
         }
-        // Tải lại trang: cookie phải giữ đúng giao diện đã chọn (Windows máy chạy thử đang để sáng).
-        store.State.Theme = "dark";
-        web.CoreWebView2.Profile.PreferredColorScheme = Theme.Scheme("light");
-        await form.ApplyThemeToPageAsync();
-        web.CoreWebView2.Reload();
-        await Task.Delay(8000);
-        report.Add($"đổi giao diện: tải lại với cookie tối, nền = {await web.CoreWebView2.ExecuteScriptAsync(background)}");
+        // Tải lại trang: cookie phải giữ đúng giao diện đã chọn, kể cả khi trái với Windows.
+        foreach (var (theme, system) in new[] { ("dark", "light"), ("light", "dark") })
+        {
+            store.State.Theme = theme;
+            web.CoreWebView2.Profile.PreferredColorScheme = Theme.Scheme(system);
+            await form.ApplyThemeToPageAsync();
+            web.CoreWebView2.Reload();
+            await Task.Delay(8000);
+            report.Add($"đổi giao diện: tải lại, cookie {theme} trái với máy, nền = {await web.CoreWebView2.ExecuteScriptAsync(background)}");
+        }
         store.State.Theme = start;
         web.CoreWebView2.Profile.PreferredColorScheme = Theme.Scheme(start);
         await form.ApplyThemeToPageAsync();

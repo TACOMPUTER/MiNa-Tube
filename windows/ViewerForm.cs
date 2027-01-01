@@ -182,16 +182,25 @@ internal sealed class ViewerForm : Form
         manager.AddOrUpdateCookie(cookie);
     }
 
-    // Đổi ngay trong trang đang mở, không tải lại để video không bị ngắt.
+    // Thử đổi ngay trong trang (video không bị ngắt). Trang đã dựng sẵn nền tối có khi không
+    // đổi hết được: lúc đó tải lại, YouTube dựng trang theo cookie.
     internal async Task ApplyThemeToPageAsync()
     {
         if (session.Tv || web.CoreWebView2 is null) return;
         try
         {
             await SetThemeCookieAsync();
+            await Task.Delay(200); // chờ trang nhận chế độ màu mới
             var theme = JsonSerializer.Serialize(store.State.Theme);
-            await web.CoreWebView2.ExecuteScriptAsync(
-                $"document.documentElement.toggleAttribute('dark', {theme} === 'dark' || ({theme} === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches))");
+            var matches = await web.CoreWebView2.ExecuteScriptAsync($$"""
+                (() => {
+                  const dark = {{theme}} === 'dark' || ({{theme}} === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+                  for (const e of [document.documentElement, document.querySelector('ytd-masthead')]) e?.toggleAttribute('dark', dark);
+                  const app = document.querySelector('ytd-app');
+                  return !app || (parseInt(getComputedStyle(app).backgroundColor.match(/\d+/)) < 128) === dark;
+                })()
+                """);
+            if (matches == "false") web.CoreWebView2.Reload();
         }
         catch (Exception e) { AppPaths.Log("giao diện: " + e.Message); }
     }
