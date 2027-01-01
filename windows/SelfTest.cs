@@ -102,6 +102,7 @@ internal static class SelfTest
             await form.ApplyThemeToPageAsync();
             await Task.Delay(1500);
             report.Add($"đổi giao diện {theme}: nền YouTube = {await web.CoreWebView2.ExecuteScriptAsync(background)}");
+            report.Add($"đổi giao diện {theme}: html = {await web.CoreWebView2.ExecuteScriptAsync("document.documentElement.cloneNode(false).outerHTML.slice(0,400) + ' | cookie ' + ((document.cookie.match(/PREF=([^;]*)/)||[])[1]) + ' | masthead dark ' + document.querySelector('ytd-masthead')?.hasAttribute('dark') + ' | scheme dark ' + matchMedia('(prefers-color-scheme: dark)').matches")}");
             if (theme == "dark")
                 await using (var file = File.Create(shot.Replace(".png", "-toi.png")))
                     await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, file);
