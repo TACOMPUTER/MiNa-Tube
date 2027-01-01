@@ -31,6 +31,13 @@ internal static class SelfTest
             store.State.Theme = "dark";
             using (var home = new HomeForm(store) { ShotPath = Path.Combine(output, "home-dark.png") })
                 Application.Run(home);
+            // Ô tài khoản có tên và ảnh kênh (ảnh giả).
+            var sample = store.Add("web");
+            store.Rename(sample.Id, "Kênh Thử", false);
+            store.SetAvatar(sample.Id, "data:image/png;base64," + Convert.ToBase64String(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "web", "icon.png"))));
+            using (var home = new HomeForm(store) { ShotPath = Path.Combine(output, "home-tk.png") })
+                Application.Run(home);
+            store.Remove(sample.Id);
             try
             {
                 var segments = SponsorBlock.GetAsync("dQw4w9WgXcQ").GetAwaiter().GetResult();

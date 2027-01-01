@@ -25,11 +25,12 @@ internal sealed class ViewerForm : Form
         }, { capture: true, passive: false }); })();
         """;
 
-    // Đọc tên tài khoản: hỏi chính YouTube (menu tài khoản); không được thì mở menu avatar để đọc.
+    // Đọc tên và ảnh kênh: hỏi chính YouTube (menu tài khoản); không được thì mở menu avatar để đọc.
     private const string NameScript = """
         (() => {
           if (!window.ytcfg || !ytcfg.get('LOGGED_IN')) return '';
-          if (window.__mnName) return window.__mnName;
+          const avatar = () => (document.querySelector('ytd-masthead #avatar-btn img') || {}).src || '';
+          if (window.__mnName) return { name: window.__mnName, avatar: window.__mnPhoto || avatar() };
           const sid = (document.cookie.match(/(?:^|; )(?:SAPISID|__Secure-3PAPISID)=([^;]+)/) || [])[1];
           if (sid && !window.__mnBusy && (window.__mnTries || 0) < 3) {
             window.__mnBusy = 1; window.__mnTries = (window.__mnTries || 0) + 1;
@@ -44,8 +45,11 @@ internal sealed class ViewerForm : Form
                 { method: 'POST', headers, body: JSON.stringify({ context: ytcfg.get('INNERTUBE_CONTEXT') }) });
               const walk = n => {
                 if (!n || typeof n !== 'object') return '';
-                const t = n.activeAccountHeaderRenderer && n.activeAccountHeaderRenderer.accountName;
-                if (t) return t.simpleText || (t.runs || []).map(r => r.text).join('');
+                const h = n.activeAccountHeaderRenderer, t = h && h.accountName;
+                if (t) {
+                  window.__mnPhoto = ((h.accountPhoto || {}).thumbnails || []).map(p => p.url).pop() || '';
+                  return t.simpleText || (t.runs || []).map(r => r.text).join('');
+                }
                 for (const v of Object.values(n)) { const hit = walk(v); if (hit) return hit; }
                 return '';
               };
@@ -57,7 +61,7 @@ internal sealed class ViewerForm : Form
           const n = document.querySelector('ytd-active-account-header-renderer #account-name');
           if (n && n.textContent.trim()) {
             if (window.__mnOpen) { window.__mnOpen = 0; document.body.click(); }
-            return n.textContent.trim();
+            return { name: n.textContent.trim(), avatar: avatar() };
           }
           const b = document.querySelector('ytd-masthead #avatar-btn');
           if (b && !window.__mnAsked) { window.__mnAsked = Date.now(); window.__mnOpen = 1; b.click(); }
@@ -345,15 +349,25 @@ internal sealed class ViewerForm : Form
             {
                 var cookies = await web.CoreWebView2.CookieManager.GetCookiesAsync(WebHome);
                 session.SignedIn = cookies.Any(c => c.Name is "SAPISID" or "__Secure-3PAPISID");
-                if (session.SignedIn && !nameFound && store.Find(session.AccountId)?.Manual == false)
+                if (session.SignedIn && !nameFound) // tên tự đặt được giữ nguyên, nhưng vẫn lấy ảnh
                 {
-                    var name = JsonSerializer.Deserialize<string>(await web.CoreWebView2.ExecuteScriptAsync(NameScript));
-                    if (!string.IsNullOrEmpty(name)) SetName(name);
+                    using var info = JsonDocument.Parse(await web.CoreWebView2.ExecuteScriptAsync(NameScript));
+                    if (info.RootElement.ValueKind == JsonValueKind.Object)
+                        await SetProfileAsync(info.RootElement.GetProperty("name").GetString()!,
+                            info.RootElement.GetProperty("avatar").GetString() ?? "");
                 }
             }
         }
         catch (Exception e) { AppPaths.Log("tên tài khoản: " + e.Message); }
         finally { checking = false; }
+    }
+
+    private async Task SetProfileAsync(string name, string avatarUrl)
+    {
+        SetName(name);
+        if (avatarUrl.Length == 0) return;
+        var image = await Avatar.DownloadAsync(avatarUrl);
+        if (image is not null) store.SetAvatar(session.AccountId!, image);
     }
 
     private void SetName(string name)
@@ -370,13 +384,21 @@ internal sealed class ViewerForm : Form
         {
             using var stream = await e.Response.GetContentAsync();
             using var json = await JsonDocument.ParseAsync(stream);
-            var found = new List<(string Name, bool Selected)>();
+            var found = new List<(string Name, bool Selected, string Photo)>();
             Walk(json.RootElement, found);
-            var hit = found.FirstOrDefault(f => f.Selected).Name ?? (found.Count == 1 ? found[0].Name : null);
-            if (hit is not null) SetName(hit);
+            var hit = found.FirstOrDefault(f => f.Selected);
+            if (hit.Name is null && found.Count == 1) hit = found[0];
+            if (hit.Name is not null) await SetProfileAsync(hit.Name, hit.Photo);
             else AppPaths.Log($"tên tài khoản TV: {new Uri(e.Request.Uri).AbsolutePath} có {found.Count} tên, không rõ tên nào đang dùng");
         }
         catch (Exception ex) { AppPaths.Log("tên tài khoản TV: " + ex.Message); }
+    }
+
+    private static string PhotoOf(JsonElement node)
+    {
+        if (!node.TryGetProperty("accountPhoto", out var photo) || photo.ValueKind != JsonValueKind.Object ||
+            !photo.TryGetProperty("thumbnails", out var list) || list.ValueKind != JsonValueKind.Array || list.GetArrayLength() == 0) return "";
+        return list[list.GetArrayLength() - 1].TryGetProperty("url", out var url) ? url.GetString() ?? "" : "";
     }
 
     // YouTube ghi chữ theo hai kiểu: simpleText hoặc danh sách runs.
@@ -387,14 +409,14 @@ internal sealed class ViewerForm : Form
         return string.Concat(runs.EnumerateArray().Select(r => r.TryGetProperty("text", out var t) ? t.GetString() : ""));
     }
 
-    private static void Walk(JsonElement node, List<(string, bool)> found)
+    private static void Walk(JsonElement node, List<(string, bool, string)> found)
     {
         if (node.ValueKind == JsonValueKind.Array)
             foreach (var item in node.EnumerateArray()) Walk(item, found);
         if (node.ValueKind != JsonValueKind.Object) return;
         if (node.TryGetProperty("accountName", out var name) && name.ValueKind == JsonValueKind.Object &&
             TextOf(name) is { Length: > 0 } value)
-            found.Add((value, node.TryGetProperty("isSelected", out var s) && s.ValueKind == JsonValueKind.True));
+            found.Add((value, node.TryGetProperty("isSelected", out var s) && s.ValueKind == JsonValueKind.True, PhotoOf(node)));
         foreach (var property in node.EnumerateObject()) Walk(property.Value, found);
     }
 }

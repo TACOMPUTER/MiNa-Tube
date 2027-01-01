@@ -18,6 +18,7 @@ type Account struct {
 	ID     string `json:"id"` // cũng là tên thư mục: "Tài khoản 1"
 	Name   string `json:"name"`
 	Manual bool   `json:"manual"` // người dùng tự đặt tên thì không tự ghi đè
+	Avatar string `json:"avatar,omitempty"` // ảnh kênh, dạng data: URL
 }
 
 type Settings struct {
@@ -120,6 +121,17 @@ func (s *store) rename(id, name string, manual bool) error {
 	}
 	s.s.Accounts[i].Name = name
 	s.s.Accounts[i].Manual = manual
+	return s.saveLocked()
+}
+
+func (s *store) setAvatar(id, dataURL string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.indexLocked(id)
+	if i < 0 {
+		return errUnknown
+	}
+	s.s.Accounts[i].Avatar = dataURL
 	return s.saveLocked()
 }
 

@@ -134,7 +134,7 @@ internal sealed class HomeForm : Form
             platform = "windows",
             dataPath = AppPaths.Profiles,
             engine = "Dùng Microsoft Edge WebView2 và các add-on của tác giả tương ứng.",
-            accounts = store.State.Accounts.Select(a => new { id = a.Id, name = a.Name, mode = a.Mode }),
+            accounts = store.State.Accounts.Select(a => new { id = a.Id, name = a.Name, mode = a.Mode, avatar = a.Avatar }),
             settings = new { autoUpdate = store.AutoUpdate, theme = store.State.Theme, skipSponsor = store.State.SkipSponsor },
             addons = new[] { Addon(ExtensionKeys.UBlockOriginLite, "uBlock Origin Lite"), Addon(ExtensionKeys.AdblockPlus, "Adblock Plus") },
             version = "v" + assembly.GetName().Version!.Major,

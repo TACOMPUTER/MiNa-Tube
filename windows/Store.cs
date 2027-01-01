@@ -34,6 +34,7 @@ internal sealed class Account
     public string Id { get; set; } = "";     // cũng là tên thư mục: "Tài khoản 1"
     public string Name { get; set; } = "";
     public bool Manual { get; set; }         // người dùng tự đặt tên thì không tự ghi đè
+    public string Avatar { get; set; } = "";  // ảnh kênh, lưu dạng data: URL
     public string Mode { get; set; } = "web"; // "web": đăng nhập Google; "tv": quét QR
 }
 
@@ -105,6 +106,14 @@ internal sealed class Store
         if (account is null || name.Length == 0 || (!manual && account.Manual)) return;
         account.Name = name;
         account.Manual = manual;
+        Save();
+    }
+
+    public void SetAvatar(string id, string dataUrl)
+    {
+        var account = Find(id);
+        if (account is null || account.Avatar == dataUrl) return;
+        account.Avatar = dataUrl;
         Save();
     }
 

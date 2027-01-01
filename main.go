@@ -21,7 +21,7 @@ import (
 var assets embed.FS
 
 var (
-	version   = "v6"
+	version   = "v7"
 	buildDate = "dev" // dd/mm/yyyy, gán lúc build
 )
 
@@ -274,10 +274,14 @@ func (a *app) routes() http.Handler {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
-		var body struct{ Name string }
+		var body struct{ Name, Avatar string }
 		json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body)
 		if a.viewing != "" {
-			a.store.rename(a.viewing, body.Name, false)
+			id := a.viewing
+			a.store.rename(id, body.Name, false)
+			if image := downloadAvatar(body.Avatar); image != "" {
+				a.store.setAvatar(id, image)
+			}
 		}
 	})
 

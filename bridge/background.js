@@ -31,12 +31,13 @@ function findName(node) {
     const a = n.accountName;
     if (a) {
       const text = a.simpleText || (a.runs || []).map((r) => r.text).join("");
-      if (text) found.push({ text, selected: n.isSelected === true });
+      const photo = (((n.accountPhoto || {}).thumbnails || []).slice(-1)[0] || {}).url || "";
+      if (text) found.push({ text, photo, selected: n.isSelected === true });
     }
     Object.values(n).forEach(walk);
   })(node);
   const hit = found.find((f) => f.selected) || (found.length === 1 ? found[0] : null);
-  return hit && hit.text;
+  return hit;
 }
 
 browser.webRequest.onBeforeRequest.addListener(
@@ -51,9 +52,9 @@ browser.webRequest.onBeforeRequest.addListener(
     filter.onstop = () => {
       filter.close();
       try {
-        const name = findName(JSON.parse(text + decoder.decode()));
-        if (name) {
-          fetch("http://127.0.0.1:47651/bridge/name", { method: "POST", body: JSON.stringify({ name }) });
+        const hit = findName(JSON.parse(text + decoder.decode()));
+        if (hit) {
+          fetch("http://127.0.0.1:47651/bridge/name", { method: "POST", body: JSON.stringify({ name: hit.text, avatar: hit.photo }) });
         }
       } catch (e) {
         console.debug("MiNa-Tube: không đọc được tên", e);
