@@ -50,6 +50,14 @@ func prepareProfile(dir string, kind profileKind, addons *addonManager) error {
 		"extensions.startupScanScopes":                                1,
 		"xpinstall.signatures.required":                               false, // Firefox ESR mới cho phép
 	}
+	if addons != nil {
+		scheme := map[string]int{"dark": 0, "light": 1}
+		if v, ok := scheme[addons.store.settings().Theme]; ok {
+			prefs["layout.css.prefers-color-scheme.content-override"] = v
+		} else {
+			prefs["layout.css.prefers-color-scheme.content-override"] = 2
+		}
+	}
 	if kind == profileTV {
 		prefs["general.useragent.override"] = tvUserAgent
 	}
@@ -90,10 +98,10 @@ func prepareProfile(dir string, kind profileKind, addons *addonManager) error {
 			}
 		}
 	}
-	return writeBridge(filepath.Join(dir, "extensions", bridgeID+".xpi"))
+	return writeBridge(filepath.Join(dir, "extensions", bridgeID+".xpi"), addons.store.settings().SkipSponsor)
 }
 
-func writeBridge(dst string) error {
+func writeBridge(dst string, skipSponsor bool) error {
 	f, err := os.Create(dst)
 	if err != nil {
 		return err
@@ -117,6 +125,19 @@ func writeBridge(dst string) error {
 		return err
 	})
 	if err != nil {
+		return err
+	}
+	var skip []byte // tắt thì để file rỗng
+	if skipSponsor {
+		if skip, err = assets.ReadFile("web/skip.js"); err != nil {
+			return err
+		}
+	}
+	w, err := z.Create("skip.js")
+	if err != nil {
+		return err
+	}
+	if _, err := w.Write(skip); err != nil {
 		return err
 	}
 	return z.Close()

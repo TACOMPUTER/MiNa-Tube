@@ -49,6 +49,8 @@ internal sealed class State
 {
     public List<Account> Accounts { get; set; } = new();
     public bool AutoUpdate { get; set; } = true;
+    public string Theme { get; set; } = "auto";
+    public bool SkipSponsor { get; set; } = true;
     public WindowPlace? HomeWindow { get; set; }
     public WindowPlace? ViewWindow { get; set; }
 }

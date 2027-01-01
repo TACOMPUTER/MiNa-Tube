@@ -25,10 +25,35 @@ internal sealed class ViewerForm : Form
         }, { capture: true, passive: false }); })();
         """;
 
-    // Đọc tên tài khoản: mở menu avatar một lần, lấy tên rồi đóng lại.
+    // Đọc tên tài khoản: hỏi chính YouTube (menu tài khoản); không được thì mở menu avatar để đọc.
     private const string NameScript = """
         (() => {
           if (!window.ytcfg || !ytcfg.get('LOGGED_IN')) return '';
+          if (window.__mnName) return window.__mnName;
+          const sid = (document.cookie.match(/(?:^|; )(?:SAPISID|__Secure-3PAPISID)=([^;]+)/) || [])[1];
+          if (sid && !window.__mnBusy && (window.__mnTries || 0) < 3) {
+            window.__mnBusy = 1; window.__mnTries = (window.__mnTries || 0) + 1;
+            (async () => {
+              const time = Math.floor(Date.now() / 1000);
+              const hash = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(`${time} ${sid} ${location.origin}`));
+              const hex = [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
+              const headers = { 'Content-Type': 'application/json', 'Authorization': `SAPISIDHASH ${time}_${hex}`,
+                'X-Origin': location.origin, 'X-Goog-AuthUser': String(ytcfg.get('SESSION_INDEX') || 0) };
+              if (ytcfg.get('DELEGATED_SESSION_ID')) headers['X-Goog-PageId'] = ytcfg.get('DELEGATED_SESSION_ID');
+              const res = await fetch('/youtubei/v1/account/account_menu?prettyPrint=false',
+                { method: 'POST', headers, body: JSON.stringify({ context: ytcfg.get('INNERTUBE_CONTEXT') }) });
+              const walk = n => {
+                if (!n || typeof n !== 'object') return '';
+                const t = n.activeAccountHeaderRenderer && n.activeAccountHeaderRenderer.accountName;
+                if (t) return t.simpleText || (t.runs || []).map(r => r.text).join('');
+                for (const v of Object.values(n)) { const hit = walk(v); if (hit) return hit; }
+                return '';
+              };
+              window.__mnName = walk(await res.json());
+            })().catch(() => {}).finally(() => { window.__mnBusy = 0; });
+            return '';
+          }
+          if (window.__mnBusy) return '';
           const n = document.querySelector('ytd-active-account-header-renderer #account-name');
           if (n && n.textContent.trim()) {
             if (window.__mnOpen) { window.__mnOpen = 0; document.body.click(); }
@@ -44,11 +69,12 @@ internal sealed class ViewerForm : Form
     private readonly Store store;
     private readonly Session session;
     private readonly WebView2 web = new() { Dock = DockStyle.Fill };
-    private readonly FlowLayoutPanel bar = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = false, Padding = new Padding(6, 4, 6, 4), BackColor = Color.FromArgb(38, 38, 36) };
-    private readonly Label status = new() { AutoSize = true, ForeColor = Color.FromArgb(166, 163, 154), Margin = new Padding(12, 8, 0, 0) };
+    private readonly FlowLayoutPanel bar = new() { Dock = DockStyle.Top, AutoSize = true, WrapContents = false, Padding = new Padding(6, 4, 6, 4), };
+    private readonly Label status = new() { AutoSize = true, Margin = new Padding(12, 8, 0, 0) };
     private readonly System.Windows.Forms.Timer watcher = new() { Interval = 3000 };
     private bool fullscreen, nameFound, checking;
     private FormWindowState previousState;
+    private Button? themeButton;
 
     public uint BrowserProcessId { get; private set; }
     public string? ShotPath { get; init; }
@@ -69,14 +95,22 @@ internal sealed class ViewerForm : Form
         AddButton("← Back", () => { if (web.CoreWebView2?.CanGoBack == true) web.CoreWebView2.GoBack(); });
         AddButton("↻ Refresh", () => web.CoreWebView2?.Reload());
         AddButton("⌂ Home", () => web.CoreWebView2?.Navigate(session.Tv ? TvHome : WebHome));
+        // Giao diện TV của YouTube luôn tối nên không có nút đổi.
+        if (!session.Tv) themeButton = AddButton("", () =>
+        {
+            store.State.Theme = Theme.Next(store.State.Theme);
+            store.Save();
+            ApplyTheme();
+        });
         bar.Controls.Add(status);
         Controls.Add(web);
         Controls.Add(bar);
 
         KeyDown += (_, e) => { if (e.KeyCode == Keys.F11) { SetFullscreen(!fullscreen); e.Handled = true; } };
         web.Resize += (_, _) => FitTv();
+        Activated += (_, _) => FocusWeb();
         watcher.Tick += async (_, _) => await CheckAccountAsync();
-        Shown += async (_, _) => await InitAsync();
+        Shown += async (_, _) => { ApplyTheme(); await InitAsync(); };
         FormClosing += (_, _) =>
         {
             watcher.Stop();
@@ -86,17 +120,49 @@ internal sealed class ViewerForm : Form
         };
     }
 
-    private void AddButton(string text, Action action)
+    // Nút không bao giờ nhận tiêu điểm, để phím mũi tên, ô tìm kiếm, copy/paste luôn thuộc về YouTube.
+    private sealed class BarButton : Button
     {
-        var button = new Button
+        public BarButton() => SetStyle(ControlStyles.Selectable, false);
+    }
+
+    private Button AddButton(string text, Action action)
+    {
+        var button = new BarButton
         {
             Text = text, AutoSize = true, Height = 30, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, TabStop = false,
-            ForeColor = Color.FromArgb(250, 249, 245), BackColor = Color.FromArgb(48, 48, 46), Margin = new Padding(0, 0, 6, 0),
+            Margin = new Padding(0, 0, 6, 0),
         };
-        button.FlatAppearance.BorderColor = Color.FromArgb(68, 67, 63);
         button.FlatAppearance.MouseOverBackColor = Color.FromArgb(217, 119, 87);
-        button.Click += (_, _) => action();
+        button.Click += (_, _) => { action(); FocusWeb(); };
         bar.Controls.Add(button);
+        return button;
+    }
+
+    private void FocusWeb()
+    {
+        if (IsDisposed || web.CoreWebView2 is null) return;
+        ActiveControl = web;
+        web.Focus();
+    }
+
+    private void ApplyTheme()
+    {
+        var theme = store.State.Theme;
+        bool dark = session.Tv || Theme.IsDark(theme);
+        var back = dark ? Color.FromArgb(38, 38, 36) : Color.FromArgb(250, 249, 245);
+        var ink = dark ? Color.FromArgb(250, 249, 245) : Color.FromArgb(31, 30, 29);
+        bar.BackColor = back;
+        status.ForeColor = dark ? Color.FromArgb(166, 163, 154) : Color.FromArgb(115, 114, 108);
+        foreach (var button in bar.Controls.OfType<Button>())
+        {
+            button.ForeColor = ink;
+            button.BackColor = dark ? Color.FromArgb(48, 48, 46) : Color.White;
+            button.FlatAppearance.BorderColor = dark ? Color.FromArgb(68, 67, 63) : Color.FromArgb(232, 230, 220);
+        }
+        if (themeButton is not null) themeButton.Text = Theme.Label(theme);
+        Theme.TitleBar(this, dark);
+        if (web.CoreWebView2 is not null) web.CoreWebView2.Profile.PreferredColorScheme = Theme.Scheme(theme);
     }
 
     private async Task InitAsync()
@@ -128,6 +194,13 @@ internal sealed class ViewerForm : Form
                 });
             };
             core.ContainsFullScreenElementChanged += (_, _) => SetFullscreen(core.ContainsFullScreenElement);
+            core.Profile.PreferredColorScheme = Theme.Scheme(store.State.Theme);
+            if (store.State.SkipSponsor)
+            {
+                core.WebMessageReceived += OnSponsorRequest;
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(SponsorBlock.Script);
+            }
+            core.NavigationCompleted += (_, _) => { if (ActiveForm == this) FocusWeb(); };
             if (session.Tv)
             {
                 core.Settings.UserAgent = TvUserAgent;
@@ -156,8 +229,14 @@ internal sealed class ViewerForm : Form
             }
 
             core.Navigate(session.Tv ? TvHome : WebHome);
+            FocusWeb();
             if (session.AccountId is not null) watcher.Start();
-            if (ShotPath is not null) await SelfTest.ShootAndClose(this, web, ShotPath, 30);
+            if (ShotPath is not null)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(25));
+                await SelfTest.CheckKeyboard(this, web);
+                await SelfTest.ShootAndClose(this, web, ShotPath, 5);
+            }
         }
         catch (Exception e)
         {
@@ -194,6 +273,25 @@ internal sealed class ViewerForm : Form
             WindowState = previousState;
             bar.Visible = true;
         }
+        FocusWeb();
+    }
+
+    // skip.js trong trang YouTube hỏi các đoạn cần bỏ qua của một video.
+    private async void OnSponsorRequest(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        try
+        {
+            if (!Uri.TryCreate(e.Source, UriKind.Absolute, out var source) || source.Host != "www.youtube.com") return;
+            using var message = JsonDocument.Parse(e.WebMessageAsJson);
+            if (message.RootElement.ValueKind != JsonValueKind.Object ||
+                !message.RootElement.TryGetProperty("sponsor", out var field) || field.ValueKind != JsonValueKind.String) return;
+            var id = field.GetString()!;
+            if (id.Length != 11 || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) return;
+            var segments = await SponsorBlock.GetAsync(id);
+            if (!IsDisposed)
+                await web.CoreWebView2.ExecuteScriptAsync($"window.__mnSegments && window.__mnSegments({JsonSerializer.Serialize(id)}, {segments})");
+        }
+        catch (Exception ex) { AppPaths.Log("SponsorBlock: " + ex.Message); }
     }
 
     private async Task CheckAccountAsync()
@@ -235,8 +333,17 @@ internal sealed class ViewerForm : Form
             Walk(json.RootElement, found);
             var hit = found.FirstOrDefault(f => f.Selected).Name ?? (found.Count == 1 ? found[0].Name : null);
             if (hit is not null) SetName(hit);
+            else AppPaths.Log($"tên tài khoản TV: {new Uri(e.Request.Uri).AbsolutePath} có {found.Count} tên, không rõ tên nào đang dùng");
         }
         catch (Exception ex) { AppPaths.Log("tên tài khoản TV: " + ex.Message); }
+    }
+
+    // YouTube ghi chữ theo hai kiểu: simpleText hoặc danh sách runs.
+    private static string TextOf(JsonElement node)
+    {
+        if (node.TryGetProperty("simpleText", out var simple)) return simple.GetString() ?? "";
+        if (!node.TryGetProperty("runs", out var runs) || runs.ValueKind != JsonValueKind.Array) return "";
+        return string.Concat(runs.EnumerateArray().Select(r => r.TryGetProperty("text", out var t) ? t.GetString() : ""));
     }
 
     private static void Walk(JsonElement node, List<(string, bool)> found)
@@ -245,7 +352,7 @@ internal sealed class ViewerForm : Form
             foreach (var item in node.EnumerateArray()) Walk(item, found);
         if (node.ValueKind != JsonValueKind.Object) return;
         if (node.TryGetProperty("accountName", out var name) && name.ValueKind == JsonValueKind.Object &&
-            name.TryGetProperty("simpleText", out var text) && text.GetString() is { Length: > 0 } value)
+            TextOf(name) is { Length: > 0 } value)
             found.Add((value, node.TryGetProperty("isSelected", out var s) && s.ValueKind == JsonValueKind.True));
         foreach (var property in node.EnumerateObject()) Walk(property.Value, found);
     }

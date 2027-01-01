@@ -27,6 +27,16 @@ internal static class SelfTest
                 Application.Run(home);
                 if (home.Failure is not null) { report.Add("home lỗi: " + home.Failure); ok = false; }
             }
+            // Trang chủ ở giao diện tối, rồi trả về tự động.
+            store.State.Theme = "dark";
+            using (var home = new HomeForm(store) { ShotPath = Path.Combine(output, "home-dark.png") })
+                Application.Run(home);
+            try
+            {
+                var segments = SponsorBlock.GetAsync("dQw4w9WgXcQ").GetAwaiter().GetResult();
+                report.Add("SponsorBlock: máy chủ trả lời, " + segments.Length + " byte");
+            }
+            catch (Exception e) { report.Add("SponsorBlock lỗi: " + e.Message); }
             foreach (var choice in new[] { "guest", "once" })
             {
                 var session = Session.For(store, choice);
@@ -64,6 +74,18 @@ internal static class SelfTest
         catch (Exception e) { report.Add(e.ToString()); ok = false; }
         File.WriteAllLines(Path.Combine(output, "report.txt"), report);
         return ok ? 0 : 1;
+    }
+
+    // Tiêu điểm phải nằm ở YouTube: gửi phím mũi tên thật rồi xem trang có nhận không.
+    public static async Task CheckKeyboard(Form form, WebView2 web)
+    {
+        await web.CoreWebView2.ExecuteScriptAsync("window.__keys = 0; addEventListener('keydown', () => window.__keys++, true)");
+        form.Activate();
+        await Task.Delay(500);
+        SendKeys.SendWait("{DOWN}");
+        await Task.Delay(500);
+        var keys = await web.CoreWebView2.ExecuteScriptAsync("window.__keys");
+        report.Add($"bàn phím: tiêu điểm ở YouTube = {form.ActiveControl == web}, trang nhận {keys} phím");
     }
 
     public static async Task ShootAndClose(Form form, WebView2 web, string path, int seconds)

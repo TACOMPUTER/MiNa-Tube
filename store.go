@@ -21,8 +21,10 @@ type Account struct {
 }
 
 type Settings struct {
-	AutoUpdate bool            `json:"autoUpdate"`
-	Addons     map[string]bool `json:"addons"`
+	AutoUpdate  bool            `json:"autoUpdate"`
+	Addons      map[string]bool `json:"addons"`
+	Theme       string          `json:"theme"` // "auto", "light", "dark"
+	SkipSponsor bool            `json:"skipSponsor"`
 }
 
 type state struct {
@@ -37,7 +39,7 @@ type store struct {
 }
 
 func openStore(dir string) *store {
-	s := &store{dir: dir, s: state{Settings: Settings{AutoUpdate: true, Addons: map[string]bool{}}}}
+	s := &store{dir: dir, s: state{Settings: Settings{AutoUpdate: true, Addons: map[string]bool{}, Theme: "auto", SkipSponsor: true}}}
 	// Chỉ bật sẵn uBlock Origin: chạy nhiều trình chặn cùng lúc dễ xung đột.
 	s.s.Settings.Addons[catalog[0].ID] = true
 	if b, err := os.ReadFile(s.file()); err == nil {
@@ -139,7 +141,8 @@ func (s *store) remove(id string) error {
 func (s *store) settings() Settings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	c := Settings{AutoUpdate: s.s.Settings.AutoUpdate, Addons: map[string]bool{}}
+	c := s.s.Settings
+	c.Addons = map[string]bool{}
 	for k, v := range s.s.Settings.Addons {
 		c.Addons[k] = v
 	}
@@ -165,6 +168,23 @@ func (s *store) setAutoUpdate(on bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.s.Settings.AutoUpdate = on
+	return s.saveLocked()
+}
+
+func (s *store) setTheme(theme string) error {
+	if theme != "auto" && theme != "light" && theme != "dark" {
+		return fmt.Errorf("giao diện lạ: %q", theme)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.s.Settings.Theme = theme
+	return s.saveLocked()
+}
+
+func (s *store) setSkipSponsor(on bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.s.Settings.SkipSponsor = on
 	return s.saveLocked()
 }
 

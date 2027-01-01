@@ -23,7 +23,8 @@ internal sealed class HomeForm : Form
         MinimumSize = new Size(560, 480);
         Windows.Restore(this, store.State.HomeWindow, new Size(1100, 700));
         Controls.Add(web);
-        Shown += async (_, _) => await InitAsync();
+        Shown += async (_, _) => { Theme.TitleBar(this, Theme.IsDark(store.State.Theme)); await InitAsync(); };
+        Activated += (_, _) => web.Focus();
         FormClosing += (_, _) => { store.State.HomeWindow = Windows.Capture(this); store.Save(); };
     }
 
@@ -39,6 +40,7 @@ internal sealed class HomeForm : Form
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
             core.WebMessageReceived += OnMessage;
+            core.Profile.PreferredColorScheme = Theme.Scheme(store.State.Theme);
             core.NavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(Origin, StringComparison.Ordinal);
             if (ShotPath is not null)
                 core.NavigationCompleted += async (_, _) => await SelfTest.ShootAndClose(this, web, ShotPath, 4);
@@ -80,6 +82,15 @@ internal sealed class HomeForm : Form
                 case "delete": store.Remove(Arg("id")); break;
                 case "addon": SetAddon(Arg("id"), Arg("enabled") == "true"); break;
                 case "autoupdate": store.State.AutoUpdate = Arg("enabled") == "true"; store.Save(); break;
+                case "sponsor": store.State.SkipSponsor = Arg("enabled") == "true"; store.Save(); break;
+                case "theme":
+                    var theme = Arg("theme");
+                    if (theme is not ("auto" or "light" or "dark")) throw new ArgumentException("giao diện lạ");
+                    store.State.Theme = theme;
+                    store.Save();
+                    web.CoreWebView2.Profile.PreferredColorScheme = Theme.Scheme(theme);
+                    Theme.TitleBar(this, Theme.IsDark(theme));
+                    break;
                 case "update":
                     if (Program.AddonUpdate.IsCompleted) Program.AddonUpdate = Task.Run(Addons.UpdateAll);
                     await Program.AddonUpdate;
@@ -117,8 +128,8 @@ internal sealed class HomeForm : Form
         {
             platform = "windows",
             engine = "Dùng Microsoft Edge WebView2 và các add-on của tác giả tương ứng.",
-            accounts = store.State.Accounts.Select(a => new { id = a.Id, name = a.Name }),
-            settings = new { autoUpdate = store.AutoUpdate },
+            accounts = store.State.Accounts.Select(a => new { id = a.Id, name = a.Name, mode = a.Mode }),
+            settings = new { autoUpdate = store.AutoUpdate, theme = store.State.Theme, skipSponsor = store.State.SkipSponsor },
             addons = new[] { Addon(ExtensionKeys.UBlockOriginLite, "uBlock Origin Lite"), Addon(ExtensionKeys.AdblockPlus, "Adblock Plus") },
             version = "v" + assembly.GetName().Version!.Major,
             buildDate = assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(m => m.Key == "BuildDate")?.Value ?? "dev",

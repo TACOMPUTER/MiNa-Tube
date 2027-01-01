@@ -21,7 +21,7 @@ import (
 var assets embed.FS
 
 var (
-	version   = "v4"
+	version   = "v5"
 	buildDate = "dev" // dd/mm/yyyy, gán lúc build
 )
 
@@ -241,6 +241,12 @@ func (a *app) routes() http.Handler {
 	})
 	api("/api/autoupdate", func(_ *http.Request, b map[string]string) (any, error) {
 		return true, a.store.setAutoUpdate(b["enabled"] == "true")
+	})
+	api("/api/theme", func(_ *http.Request, b map[string]string) (any, error) {
+		return true, a.store.setTheme(b["theme"])
+	})
+	api("/api/sponsor", func(_ *http.Request, b map[string]string) (any, error) {
+		return true, a.store.setSkipSponsor(b["enabled"] == "true")
 	})
 	api("/api/update", func(*http.Request, map[string]string) (any, error) {
 		return true, a.addons.updateAll()
