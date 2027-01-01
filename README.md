@@ -12,8 +12,10 @@ Xem YouTube trên Windows và Linux Mint, bản portable. Tác giả: TACOMPUTER
 ## Dùng
 - **Guest**: YouTube giao diện máy tính, đóng là xoá.
 - **QR 1 lần**: giao diện TV, quét QR bằng điện thoại, đóng là xoá.
-- **Đăng nhập / Thêm tài khoản**: lưu vĩnh viễn, mỗi tài khoản một thư mục. Windows chọn đăng nhập Google hoặc quét QR.
+- **Đăng nhập / Thêm tài khoản**: lưu vĩnh viễn, mỗi tài khoản một thư mục. Windows chọn đăng nhập Google (giao diện máy tính, nên dùng) hoặc quét QR (giao diện TV).
 - Thanh Back / Refresh / Home; Home = trang chủ YouTube, đóng cửa sổ để về màn "Ai đang xem?".
+- Nút giao diện: Tự động / Sáng / Tối (giao diện TV luôn tối).
+- Bỏ qua đoạn tài trợ và tự quảng cáo theo dữ liệu [SponsorBlock](https://sponsor.ajay.app) (CC BY-NC-SA 4.0); bật/tắt trong Add-on. Đoạn chưa ai đánh dấu thì không bỏ được.
 
 Lỗi không mở được: xem `launcher.log` trong thư mục dữ liệu.
 
