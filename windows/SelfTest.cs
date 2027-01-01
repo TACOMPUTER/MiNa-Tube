@@ -55,6 +55,8 @@ internal static class SelfTest
                 ok &= cleared;
             }
 
+            // Lượt cuối chạy giao diện sáng để so với giao diện tối ở trên.
+            store.State.Theme = "light";
             // Thử bật Adblock Plus thay cho uBlock.
             registry = BrowserExtensionManager.LoadRegistry();
             registry.ActiveBlocker = ExtensionKeys.AdblockPlus;
@@ -95,6 +97,13 @@ internal static class SelfTest
         report.Add(Path.GetFileName(path) + ": " + JsonSerializer.Deserialize<string>(info));
         await using (var file = File.Create(path))
             await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, file);
+        // Thanh nút không nằm trong trang web nên chụp riêng.
+        if (form.Controls.OfType<FlowLayoutPanel>().FirstOrDefault() is { } bar)
+        {
+            using var bitmap = new Bitmap(bar.Width, bar.Height);
+            bar.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bar.Size));
+            bitmap.Save(path.Replace(".png", "-bar.png"));
+        }
         form.Close();
     }
 }
