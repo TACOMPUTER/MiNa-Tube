@@ -16,6 +16,8 @@ Xem YouTube trên Windows và Linux Mint, bản portable. Tác giả: TACOMPUTER
 - Thanh Back / Refresh / Home; Home = trang chủ YouTube, đóng cửa sổ để về màn "Ai đang xem?".
 - Nút giao diện: Tự động / Sáng / Tối (giao diện TV luôn tối).
 - Bỏ qua đoạn tài trợ và tự quảng cáo theo dữ liệu [SponsorBlock](https://sponsor.ajay.app) (CC BY-NC-SA 4.0); bật/tắt trong Add-on. Đoạn chưa ai đánh dấu thì không bỏ được.
+- Cuối màn "Ai đang xem?" có đường dẫn thư mục dữ liệu tài khoản, bấm để mở.
+- Đổi sáng/tối khi đang xem sẽ mở lại trang YouTube (video tiếp tục từ chỗ đang xem).
 
 Lỗi không mở được: xem `launcher.log` trong thư mục dữ liệu.
 
