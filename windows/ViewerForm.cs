@@ -182,25 +182,24 @@ internal sealed class ViewerForm : Form
         manager.AddOrUpdateCookie(cookie);
     }
 
-    // Thử đổi ngay trong trang (video không bị ngắt). Trang đã dựng sẵn nền tối có khi không
-    // đổi hết được: lúc đó tải lại, YouTube dựng trang theo cookie.
+    // YouTube giữ cài đặt cũ trong bộ nhớ và ghi đè cookie, nên phải chặn trang cũ ghi cookie,
+    // đặt cookie mới rồi mở lại đúng trang đó (video tiếp tục từ chỗ đang xem).
     internal async Task ApplyThemeToPageAsync()
     {
         if (session.Tv || web.CoreWebView2 is null) return;
         try
         {
+            await web.CoreWebView2.ExecuteScriptAsync(
+                "Object.defineProperty(document, 'cookie', { configurable: true, get: () => '', set: () => {} })");
             await SetThemeCookieAsync();
-            await Task.Delay(200); // chờ trang nhận chế độ màu mới
-            var theme = JsonSerializer.Serialize(store.State.Theme);
-            var matches = await web.CoreWebView2.ExecuteScriptAsync($$"""
+            await web.CoreWebView2.ExecuteScriptAsync("""
                 (() => {
-                  const dark = {{theme}} === 'dark' || ({{theme}} === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-                  for (const e of [document.documentElement, document.querySelector('ytd-masthead')]) e?.toggleAttribute('dark', dark);
-                  const app = document.querySelector('ytd-app');
-                  return !app || (parseInt(getComputedStyle(app).backgroundColor.match(/\d+/)) < 128) === dark;
+                  const url = new URL(location.href), video = document.querySelector('#movie_player video');
+                  if (url.pathname === '/watch' && video && video.currentTime > 5)
+                    url.searchParams.set('t', Math.floor(video.currentTime) + 's');
+                  location.replace(url.href);
                 })()
                 """);
-            if (matches == "false") web.CoreWebView2.Reload();
         }
         catch (Exception e) { AppPaths.Log("giao diện: " + e.Message); }
     }

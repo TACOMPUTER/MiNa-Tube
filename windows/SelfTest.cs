@@ -95,31 +95,22 @@ internal static class SelfTest
     {
         const string background = "getComputedStyle(document.querySelector('ytd-app')).backgroundColor";
         var start = store.State.Theme;
-        foreach (var theme in new[] { "light", "dark", "light", "auto" })
-        {
-            store.State.Theme = theme;
-            web.CoreWebView2.Profile.PreferredColorScheme = Theme.Scheme(theme);
-            await form.ApplyThemeToPageAsync();
-            await Task.Delay(8000); // đủ thời gian nếu phải tải lại
-            report.Add($"đổi giao diện {theme}: nền YouTube = {await web.CoreWebView2.ExecuteScriptAsync(background)}");
-            if (theme == "dark")
-                await using (var file = File.Create(shot.Replace(".png", "-toi.png")))
-                    await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, file);
-        }
-        // Tải lại trang: cookie phải giữ đúng giao diện đã chọn, kể cả khi trái với Windows.
-        foreach (var (theme, system) in new[] { ("dark", "light"), ("light", "dark") })
+        // Mỗi lượt giả máy đang dùng màu ngược lại, để chắc là nút của app quyết định.
+        foreach (var (theme, system) in new[] { ("light", "dark"), ("dark", "light"), ("light", "light"), ("dark", "dark"), ("auto", "light"), ("auto", "dark") })
         {
             store.State.Theme = theme;
             web.CoreWebView2.Profile.PreferredColorScheme = Theme.Scheme(system);
             await form.ApplyThemeToPageAsync();
-            web.CoreWebView2.Reload();
-            await Task.Delay(8000);
-            report.Add($"đổi giao diện: tải lại, cookie {theme} trái với máy, nền = {await web.CoreWebView2.ExecuteScriptAsync(background)}");
+            await Task.Delay(9000);
+            report.Add($"đổi giao diện {theme} (máy {system}): nền YouTube = {await web.CoreWebView2.ExecuteScriptAsync(background)}");
+            if (theme == "dark")
+                await using (var file = File.Create(shot.Replace(".png", "-toi.png")))
+                    await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, file);
         }
         store.State.Theme = start;
         web.CoreWebView2.Profile.PreferredColorScheme = Theme.Scheme(start);
         await form.ApplyThemeToPageAsync();
-        await Task.Delay(1000);
+        await Task.Delay(9000);
     }
 
     public static async Task ShootAndClose(Form form, WebView2 web, string path, int seconds)
