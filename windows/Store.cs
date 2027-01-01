@@ -7,6 +7,7 @@ internal static class AppPaths
     // Bản WebView2 có thư mục riêng, không lẫn với dữ liệu bản Firefox cũ.
     public static readonly string Root = Environment.GetEnvironmentVariable("MINATUBE_DATA")
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MiNa-Tube", "WebView2");
+    public static string Profiles => Path.Combine(Root, "Profiles");
     public static string Temp => Path.Combine(Root, "Temp");
     public static string Profile(string id) => Path.Combine(Root, "Profiles", id);
     public static void Ensure() => Directory.CreateDirectory(Root);

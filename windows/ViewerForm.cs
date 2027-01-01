@@ -101,6 +101,7 @@ internal sealed class ViewerForm : Form
             store.State.Theme = Theme.Next(store.State.Theme);
             store.Save();
             ApplyTheme();
+            _ = ApplyThemeToPageAsync();
         });
         bar.Controls.Add(status);
         Controls.Add(web);
@@ -163,6 +164,36 @@ internal sealed class ViewerForm : Form
         if (themeButton is not null) themeButton.Text = Theme.Label(theme);
         Theme.TitleBar(this, dark);
         if (web.CoreWebView2 is not null) web.CoreWebView2.Profile.PreferredColorScheme = Theme.Scheme(theme);
+    }
+
+    // YouTube tự nhớ sáng/tối trong cookie PREF (f6), cookie này lấn át cài đặt của Windows.
+    private static string ThemeFlag(string theme) => theme switch { "dark" => "400", "light" => "80000", _ => "" };
+
+    private async Task SetThemeCookieAsync()
+    {
+        var manager = web.CoreWebView2.CookieManager;
+        var old = (await manager.GetCookiesAsync(WebHome)).FirstOrDefault(c => c.Name == "PREF");
+        var parts = (old?.Value ?? "").Split('&', StringSplitOptions.RemoveEmptyEntries).Where(p => !p.StartsWith("f6=")).ToList();
+        var flag = ThemeFlag(store.State.Theme);
+        if (flag.Length > 0) parts.Add("f6=" + flag);
+        var cookie = manager.CreateCookie("PREF", string.Join("&", parts), ".youtube.com", "/");
+        cookie.IsSecure = true;
+        cookie.Expires = DateTime.Now.AddYears(1);
+        manager.AddOrUpdateCookie(cookie);
+    }
+
+    // Đổi ngay trong trang đang mở, không tải lại để video không bị ngắt.
+    internal async Task ApplyThemeToPageAsync()
+    {
+        if (session.Tv || web.CoreWebView2 is null) return;
+        try
+        {
+            await SetThemeCookieAsync();
+            var theme = JsonSerializer.Serialize(store.State.Theme);
+            await web.CoreWebView2.ExecuteScriptAsync(
+                $"document.documentElement.toggleAttribute('dark', {theme} === 'dark' || ({theme} === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches))");
+        }
+        catch (Exception e) { AppPaths.Log("giao diện: " + e.Message); }
     }
 
     private async Task InitAsync()
@@ -228,6 +259,7 @@ internal sealed class ViewerForm : Form
                 AppPaths.Log("add-on: " + e);
             }
 
+            if (!session.Tv) await SetThemeCookieAsync();
             core.Navigate(session.Tv ? TvHome : WebHome);
             FocusWeb();
             if (session.AccountId is not null) watcher.Start();
@@ -235,6 +267,7 @@ internal sealed class ViewerForm : Form
             {
                 await Task.Delay(TimeSpan.FromSeconds(25));
                 await SelfTest.CheckKeyboard(this, web);
+                if (!session.Tv) await SelfTest.CheckThemeSwitch(this, web, store, ShotPath);
                 await SelfTest.ShootAndClose(this, web, ShotPath, 5);
             }
         }

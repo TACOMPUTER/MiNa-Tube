@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -91,6 +92,10 @@ internal sealed class HomeForm : Form
                     web.CoreWebView2.Profile.PreferredColorScheme = Theme.Scheme(theme);
                     Theme.TitleBar(this, Theme.IsDark(theme));
                     break;
+                case "openfolder": // chỉ mở đúng thư mục hồ sơ, không nhận đường dẫn từ trang
+                    Directory.CreateDirectory(AppPaths.Profiles);
+                    Process.Start(new ProcessStartInfo(AppPaths.Profiles) { UseShellExecute = true });
+                    break;
                 case "update":
                     if (Program.AddonUpdate.IsCompleted) Program.AddonUpdate = Task.Run(Addons.UpdateAll);
                     await Program.AddonUpdate;
@@ -127,6 +132,7 @@ internal sealed class HomeForm : Form
         return new
         {
             platform = "windows",
+            dataPath = AppPaths.Profiles,
             engine = "Dùng Microsoft Edge WebView2 và các add-on của tác giả tương ứng.",
             accounts = store.State.Accounts.Select(a => new { id = a.Id, name = a.Name, mode = a.Mode }),
             settings = new { autoUpdate = store.AutoUpdate, theme = store.State.Theme, skipSponsor = store.State.SkipSponsor },

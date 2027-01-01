@@ -90,6 +90,35 @@ internal static class SelfTest
         report.Add($"bàn phím: tiêu điểm ở YouTube = {form.ActiveControl == web}, trang nhận {keys} phím");
     }
 
+    // Đổi sáng/tối khi YouTube đang mở: nền trang phải đổi theo. Chụp lại ảnh sau khi đổi.
+    public static async Task CheckThemeSwitch(ViewerForm form, WebView2 web, Store store, string shot)
+    {
+        const string background = "getComputedStyle(document.querySelector('ytd-app')).backgroundColor";
+        var start = store.State.Theme;
+        foreach (var theme in new[] { "light", "dark", "light", "auto" })
+        {
+            store.State.Theme = theme;
+            web.CoreWebView2.Profile.PreferredColorScheme = Theme.Scheme(theme);
+            await form.ApplyThemeToPageAsync();
+            await Task.Delay(1500);
+            report.Add($"đổi giao diện {theme}: nền YouTube = {await web.CoreWebView2.ExecuteScriptAsync(background)}");
+            if (theme == "dark")
+                await using (var file = File.Create(shot.Replace(".png", "-toi.png")))
+                    await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, file);
+        }
+        // Tải lại trang: cookie phải giữ đúng giao diện đã chọn (Windows máy chạy thử đang để sáng).
+        store.State.Theme = "dark";
+        web.CoreWebView2.Profile.PreferredColorScheme = Theme.Scheme("light");
+        await form.ApplyThemeToPageAsync();
+        web.CoreWebView2.Reload();
+        await Task.Delay(8000);
+        report.Add($"đổi giao diện: tải lại với cookie tối, nền = {await web.CoreWebView2.ExecuteScriptAsync(background)}");
+        store.State.Theme = start;
+        web.CoreWebView2.Profile.PreferredColorScheme = Theme.Scheme(start);
+        await form.ApplyThemeToPageAsync();
+        await Task.Delay(1000);
+    }
+
     public static async Task ShootAndClose(Form form, WebView2 web, string path, int seconds)
     {
         await Task.Delay(TimeSpan.FromSeconds(seconds));

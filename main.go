@@ -21,7 +21,7 @@ import (
 var assets embed.FS
 
 var (
-	version   = "v5"
+	version   = "v6"
 	buildDate = "dev" // dd/mm/yyyy, gán lúc build
 )
 
@@ -216,7 +216,7 @@ func (a *app) routes() http.Handler {
 	api("/api/state", func(*http.Request, map[string]string) (any, error) {
 		return map[string]any{
 			"accounts": a.store.accounts(), "settings": a.store.settings(),
-			"addons": a.addons.list(), "version": version, "buildDate": buildDate,
+			"addons": a.addons.list(), "dataPath": filepath.Join(a.store.dir, "Profiles"), "version": version, "buildDate": buildDate,
 		}, nil
 	})
 	api("/api/open", func(_ *http.Request, b map[string]string) (any, error) {
@@ -247,6 +247,22 @@ func (a *app) routes() http.Handler {
 	})
 	api("/api/sponsor", func(_ *http.Request, b map[string]string) (any, error) {
 		return true, a.store.setSkipSponsor(b["enabled"] == "true")
+	})
+	api("/api/openfolder", func(*http.Request, map[string]string) (any, error) {
+		dir := filepath.Join(a.store.dir, "Profiles") // không nhận đường dẫn từ trang
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
+		opener := "xdg-open"
+		if runtime.GOOS == "windows" {
+			opener = "explorer"
+		}
+		cmd := exec.Command(opener, dir)
+		if err := cmd.Start(); err != nil {
+			return nil, err
+		}
+		go cmd.Wait()
+		return true, nil
 	})
 	api("/api/update", func(*http.Request, map[string]string) (any, error) {
 		return true, a.addons.updateAll()
